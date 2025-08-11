@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Chat Website with Time, Read Receipt, Date, Audio, and Download</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f4f4f4;
+            margin: 0;
+            flex-direction: column;
+        }
+        .chat-container {
+            width: 400px;
+            height: 600px;
+            border: 1px solid #ddd;
+            background-color: white;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            overflow-y: auto;
+            position: relative;
+            margin-bottom: 20px;
+        }
+        .chat-bubble {
+            max-width: 60%;
+            padding: 10px;
+            margin: 5px;
+            border-radius: 15px;
+            word-wrap: break-word;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .left {
+            background-color: #e1e1e1;
+            align-self: flex-start;
+        }
+        .right {
+            background-color: #007bff;
+            color: white;
+            align-self: flex-end;
+        }
+        .time {
+            font-size: 0.8em;
+            color: #888;
+            margin-left: 10px;
+        }
+        .read-receipt {
+            font-size: 0.9em;
+            color: #007bff;
+        }
+        .date-header {
+            text-align: center;
+            font-size: 1.2em;
+            font-weight: bold;
+            margin: 10px 0;
+            color: #555;
+        }
+        input[type="text"], input[type="time"], input[type="date"] {
+            width: 35%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        button {
+            padding: 10px 20px;
+            border: none;
+            background-color: #28a745;
+            color: white;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #218838;
+        }
+        .button-container {
+            display: flex;
+            justify-content: space-between;
+        }
+        #downloadBtn {
+            background-color: #007bff;
+            margin-top: 10px;
+        }
+        #downloadBtn:hover {
+            background-color: #0056b3;
+        }
+        .audio-player {
+            display: flex;
+            align-items: center;
+        }
+        .audio-player audio {
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container" id="chatContainer">
+        <!-- Chat messages will appear here -->
+    </div>
+
+    <div class="input-container">
+        <input type="text" id="chatInput" placeholder="Enter your message..." />
+        <input type="time" id="timeInput" />
+        <input type="date" id="dateInput" />
+        <div class="button-container">
+            <button onclick="addChat('left')">Add Left Chat</button>
+            <button onclick="addChat('right')">Add Right Chat</button>
+            <button onclick="startRecording()">Record Audio</button>
+        </div>
+        <button id="stopRecordingBtn" onclick="stopRecording()" style="display: none;">Stop Recording</button>
+    </div>
+
+    <button id="downloadBtn" onclick="downloadChatImage()">Download Chat Image</button>
+
+    <!-- Include html2canvas library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/0.4.1/html2canvas.min.js"></script>
+
+    <script>
+        let lastDate = null; // To track the last date added
+        let mediaRecorder;
+        let audioChunks = [];
+        let audioBlob;
+        let audioUrl;
+        let audioFile;
+
+        function addChat(side) {
+            const chatInput = document.getElementById('chatInput');
+            const chatText = chatInput.value.trim();
+            const timeInput = document.getElementById('timeInput').value.trim();
+            const dateInput = document.getElementById('dateInput').value.trim();
+
+            // If no message, return
+            if (chatText === "" && !audioBlob) return;
+
+            // Get current date and time if not provided
+            const currentDate = dateInput || new Date().toLocaleDateString("en-GB", { year: 'numeric', month: 'short', day: 'numeric' });
+            const currentTime = timeInput || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            const chatContainer = document.getElementById('chatContainer');
+            const chatBubble = document.createElement('div');
+            chatBubble.classList.add('chat-bubble', side);
+
+            // Create the message text or audio player
+            if (chatText !== "") {
+                const messageText = document.createElement('span');
+                messageText.textContent = chatText;
+                chatBubble.appendChild(messageText);
+            } else if (audioBlob) {
+                const audioPlayer = document.createElement('div');
+                audioPlayer.classList.add('audio-player');
+                const audioElement = document.createElement('audio');
+                audioElement.controls = true;
+                audioElement.src = audioUrl;
+                const downloadLink = document.createElement('a');
+                downloadLink.href = audioUrl;
+                downloadLink.download = 'audio_message.wav';
+                downloadLink.textContent = 'Download Audio';
+                audioPlayer.appendChild(audioElement);
+                audioPlayer.appendChild(downloadLink);
+                chatBubble.appendChild(audioPlayer);
+            }
+
+            // Create the time
+            const timeText = document.createElement('span');
+            timeText.classList.add('time');
+            timeText.textContent = currentTime;
+
+            // Create the read receipt (always double-checked)
+            const readReceipt = document.createElement('span');
+            readReceipt.classList.add('read-receipt');
+            readReceipt.textContent = " ✓✓"; // Double checkmarks to represent read receipt
+
+            // Check if we need to add a new date header
+            if (lastDate !== currentDate) {
+                // If the date has changed, add a new date header
+                const dateHeader = document.createElement('div');
+                dateHeader.classList.add('date-header');
+                dateHeader.textContent = currentDate;
+                chatContainer.appendChild(dateHeader);
+                lastDate = currentDate; // Update the lastDate to the current date
+            }
+
+            // Append the time and read receipt
+            chatBubble.appendChild(timeText);
+            chatBubble.appendChild(readReceipt);
+
+            // Add the chat bubble to the container
+            chatContainer.appendChild(chatBubble);
+
+            // Scroll to the bottom after adding the chat
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            // Clear the input fields
+            chatInput.value = '';
+            document.getElementById('timeInput').value = '';
+            document.getElementById('dateInput').value = '';
+            audioChunks = []; // Reset audio chunks
+            audioBlob = null;
+            audioUrl = null;
+        }
+
+        function startRecording() {
+            // Set up audio recording
+            navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(stream => {
+                    mediaRecorder = new MediaRecorder(stream);
+                    mediaRecorder.start();
+
+                    mediaRecorder.ondataavailable = event => {
+                        audioChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = () => {
+                        audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                        audioUrl = URL.createObjectURL(audioBlob);
+                    };
+
+                    document.getElementById('stopRecordingBtn').style.display = 'inline-block';
+                    document.getElementById('stopRecordingBtn').disabled = false;
+                })
+                .catch(error => {
+                    console.error("Error accessing audio: ", error);
+                });
+        }
+
+        function stopRecording() {
+            mediaRecorder.stop();
+            document.getElementById('stopRecordingBtn').style.display = 'none';
+            document.getElementById('stopRecordingBtn').disabled = true;
+            addChat('right'); // Automatically add the recorded audio to the chat
+        }
+
+        function downloadChatImage() {
+            const chatContainer = document.getElementById('chatContainer');
+
+            // Use html2canvas to capture the chat container as an image
+            html2canvas(chatContainer).then(function(canvas) {
+                // Create an image from the canvas
+                const image
